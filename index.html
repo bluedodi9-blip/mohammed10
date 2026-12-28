@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mohammed #10 Football Simulator</title>
+  <style>
+    :root { --bg:#07131d; --panel:#0e2233; --accent:#18d28d; --gold:#f5c542; --text:#eef7ff; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; background:radial-gradient(circle at top,#14384e,var(--bg) 65%); color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:14px; gap:10px; }
+    .hud { width:100%; max-width:860px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; background:var(--panel); padding:10px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.12); }
+    .group { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+    button { border:0; border-radius:8px; padding:8px 12px; font-weight:700; cursor:pointer; background:#1c3b54; color:#fff; }
+    button.active { outline:2px solid var(--accent); background:#145c49; }
+    .win-btn { background:#169c65; }
+    .loss-btn { background:#c93b4b; }
+    .gold-btn { background:var(--gold); color:#111; }
+    .pitch { width:100%; max-width:860px; aspect-ratio:16/9; background:linear-gradient(#124e35,#0c3725); border-radius:16px; border:3px solid rgba(255,255,255,.22); position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; padding:18px; }
+    .goal { width:64%; height:36%; margin:0 auto; border:4px solid #fff; border-bottom:0; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(2,1fr); gap:6px; padding:6px; background:rgba(255,255,255,.06); position:relative; }
+    .zone { border:1px dashed rgba(255,255,255,.35); border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:12px; opacity:.9; }
+    .gk { position:absolute; bottom:6px; left:50%; transform:translateX(-50%); background:#ffd43b; color:#111; font-weight:800; padding:6px 12px; border-radius:999px; transition:left .25s ease; }
+    .controls-bar { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+    .modal { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:center; justify-content:center; padding:16px; }
+    .modal.open { display:flex; }
+    .card { background:var(--panel); border:1px solid rgba(255,255,255,.2); border-radius:16px; padding:22px; max-width:440px; width:100%; text-align:center; }
+    .badge { display:inline-block; background:rgba(245,197,66,.18); color:var(--gold); border:1px solid var(--gold); padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; margin-bottom:8px; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="group">
+      <strong id="scoreLabel">Mohammed #10 0 - 0 Real Madrid</strong>
+      <select id="modeSelect">
+        <option value="UCL">UEFA Champions League</option>
+        <option value="WC">World Cup</option>
+        <option value="QUICK">Quick Match</option>
+      </select>
+      <button id="roleBtn">Role: SHOOTER</button>
+    </div>
+    <div class="group">
+      <button id="swapBtn">Rival SWAP</button>
+      <button id="winBtn" class="win-btn">WIN</button>
+      <button id="lossBtn" class="loss-btn">LOSS</button>
+      <button id="careerBtn" class="gold-btn">Mohammed Career</button>
+    </div>
+  </div>
+  <div class="pitch">
+    <div class="goal" id="goal">
+      <div class="zone" data-z="0">Top-L</div>
+      <div class="zone" data-z="1">Top-C</div>
+      <div class="zone" data-z="2">Top-R</div>
+      <div class="zone" data-z="3">Low-L</div>
+      <div class="zone" data-z="4">Low-C</div>
+      <div class="zone" data-z="5">Low-R</div>
+      <div class="gk" id="gk">GK</div>
+    </div>
+    <div id="status" style="text-align:center;font-weight:700;text-shadow:0 2px 6px #000;">Tap a goal zone to shoot — or switch to GK!</div>
+    <div class="controls-bar">
+      <button id="defendNowBtn">DEFEND NOW</button>
+      <button id="nextShotBtn">NEXT SHOT</button>
+    </div>
+  </div>
+  <div class="modal" id="resultModal">
+    <div class="card">
+      <div class="badge" id="trophyBadge">TROPHY</div>
+      <h2 id="resultTitle">FULL TIME</h2>
+      <p id="resultText"></p>
+      <button id="nextRivalBtn" class="win-btn">Next Rival</button>
+      <button id="rematchBtn">Rematch</button>
+    </div>
+  </div>
+  <div class="modal" id="careerModal">
+    <div class="card">
+      <div class="badge" id="bdorStatus">Ballon d'Or: Pending</div>
+      <h2>Mohammed #10 Career</h2>
+      <p><label><input type="checkbox" id="bdorToggle" /> Ballon d'Or Winner</label></p>
+      <button id="saveCareerBtn" class="gold-btn">Save</button>
+    </div>
+  </div>
+  <script>
+    const rivals = ['Real Madrid', 'Al-Hilal', 'PSG', 'FC Barcelona', 'Bayern Munich', 'Morocco'];
+    let state = { you:0, opp:0, rivalIdx:0, role:'SHOOTER', forcedOutcome:null, ballTimer:null, bdor:localStorage.getItem('m10_bdor')==='1' };
+    const $ = id => document.getElementById(id);
+    function renderHUD() {
+      const rival = rivals[state.rivalIdx % rivals.length];
+      $('scoreLabel').textContent = `Mohammed #10 ${state.you} - ${state.opp} ${rival}`;
+      $('roleBtn').textContent = `Role: ${state.role}`;
+      $('winBtn').classList.toggle('active', state.forcedOutcome === 'WIN');
+      $('lossBtn').classList.toggle('active', state.forcedOutcome === 'LOSS');
+      $('bdorStatus').textContent = state.bdor ? "Ballon d'Or Winner 🏆" : "Ballon d'Or: Pending";
+      $('bdorToggle').checked = state.bdor;
+    }
+    function clearTimers() { if (state.ballTimer) { clearTimeout(state.ballTimer); state.ballTimer = null; } }
+    function finishMatch(outcome) {
+      clearTimers(); state.forcedOutcome = outcome;
+      if (outcome === 'WIN' && state.you <= state.opp) state.you = state.opp + 1;
+      if (outcome === 'LOSS' && state.opp <= state.you) state.opp = state.you + 1;
+      renderHUD();
+      const mode = $('modeSelect').value;
+      $('trophyBadge').textContent = outcome === 'WIN' ? (mode === 'UCL' ? '🏆 UEFA Champions League Cup' : '🏆 World Cup Trophy') : 'Full-Time Whistle';
+      $('resultTitle').textContent = outcome === 'WIN' ? 'VICTORY!' : 'DEFEAT';
+      $('resultText').textContent = `${$('scoreLabel').textContent} (${mode})`;
+      $('resultModal').classList.add('open');
+    }
+    function scheduleGKShot() {
+      clearTimers();
+      if (state.role !== 'GK') return;
+      $('status').textContent = 'Rival lining up shot... tap DEFEND NOW or wait!';
+      state.ballTimer = setTimeout(() => {
+        const dive = Math.floor(Math.random() * 3);
+        $('gk').style.left = ['20%','50%','80%'][dive];
+        const saved = Math.random() < 0.45;
+        if (!saved) state.opp++;
+        $('status').textContent = saved ? 'Great save by GK!' : 'Goal for the rival!';
+        renderHUD();
+      }, 1100);
+    }
+    document.querySelectorAll('.zone').forEach(z => z.addEventListener('click', () => {
+      if (state.role === 'GK') {
+        clearTimers(); $('gk').style.left = (15 + Math.random() * 70) + '%';
+        $('status').textContent = 'You dived! Tap NEXT SHOT for the rival.'; return;
+      }
+      const gkPos = Math.floor(Math.random() * 6);
+      $('gk').style.left = (15 + (gkPos % 3) * 35) + '%';
+      const scored = Number(z.dataset.z) !== gkPos;
+      if (scored) state.you++;
+      $('status').textContent = scored ? 'GOAL! Mohammed #10 scores!' : 'Saved by the keeper!';
+      renderHUD();
+    }));
+    $('swapBtn').onclick = () => { state.rivalIdx = (state.rivalIdx + 1) % rivals.length; state.you = 0; state.opp = 0; state.forcedOutcome = null; renderHUD(); scheduleGKShot(); };
+    $('winBtn').onclick = () => finishMatch('WIN');
+    $('lossBtn').onclick = () => finishMatch('LOSS');
+    $('roleBtn').onclick = () => { state.role = state.role === 'SHOOTER' ? 'GK' : 'SHOOTER'; renderHUD(); scheduleGKShot(); };
+    $('defendNowBtn').onclick = () => { clearTimers(); $('gk').style.left = '20%'; $('status').textContent = 'Manual dive triggered!'; };
+    $('nextShotBtn').onclick = () => { state.role = 'GK'; renderHUD(); scheduleGKShot(); };
+    $('nextRivalBtn').onclick = () => { $('resultModal').classList.remove('open'); $('swapBtn').click(); };
+    $('rematchBtn').onclick = () => { $('resultModal').classList.remove('open'); state.you = 0; state.opp = 0; state.forcedOutcome = null; renderHUD(); scheduleGKShot(); };
+    $('careerBtn').onclick = () => $('careerModal').classList.add('open');
+    $('saveCareerBtn').onclick = () => { state.bdor = $('bdorToggle').checked; localStorage.setItem('m10_bdor', state.bdor ? '1' : '0'); $('careerModal').classList.remove('open'); renderHUD(); };
+    renderHUD();
+  </script>
+</body>
+</html>
